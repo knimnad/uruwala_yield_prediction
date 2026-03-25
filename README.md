@@ -1,202 +1,120 @@
-# 🍵 Tea Harvest Prediction — Uruwala Estate
+# Tea Harvest Prediction - Uruwala Estate
 
-Predict monthly tea harvest yield for **Uruwala Estate** using weather data, agricultural management practices and temporal features. Built with scikit-learn, XGBoost (GPU-accelerated) and Optuna hyperparameter tuning.
+This repository contains an end-to-end machine learning workflow to predict monthly tea harvest (kg) per field section for Uruwala Estate. The project combines weather patterns, agronomy activity logs, and time-series feature engineering to estimate near-term yield and compare multiple model families.
 
----
+## Project Purpose
 
-## Table of Contents
+Tea yield planning depends on climate, section-level characteristics, and management actions such as weeding, fertilizing, dolamite application, and pruning. This project was built to:
 
-- [Overview](#overview)
-- [Dataset](#dataset)
-- [Features](#features)
-- [Models](#models)
-- [Methodology](#methodology)
-- [Project Structure](#project-structure)
-- [Getting Started](#getting-started)
-- [Results](#results)
-- [Key Findings](#key-findings)
-- [License](#license)
+- Estimate monthly harvest by section using historical records.
+- Quantify model accuracy with time-aware validation.
+- Understand which variables drive harvest variation.
+- Produce a practical analysis notebook that can be rerun as new data arrives.
 
----
+## What Is In This Project
 
-## Overview
+- Data ingestion and cleaning from a single estate CSV.
+- Feature engineering for seasonality, lagged harvest behavior, rolling windows, rain memory, and management history.
+- Baseline and ML model training (Ridge, Random Forest, XGBoost).
+- Hyperparameter tuning with Optuna.
+- Evaluation with MAE, RMSE, and R2.
+- Plot-level and estate-level prediction diagnostics.
 
-This project forecasts the **total monthly tea harvest (kg)** for each plot (section) in Uruwala Estate. The goal is to support estate management with data-driven production planning by combining weather records, agricultural interventions and historical yield patterns.
+## Data Summary
 
-| Item | Detail |
-|------|--------|
-| **Estate** | Uruwala |
-| **Plots** | 6 sections |
-| **Granularity** | Monthly, per plot |
-| **Training period** | August 2025 – December 2025 (30 samples) |
-| **Test period** | January 2026 (6 samples) |
-| **Best metric** | Evaluated on MAE, RMSE and R² |
+- Source file: `data/Uruwala_monthly_with_weather - Uruwala_monthly_with_weather.csv.csv`
+- Granularity: monthly records per section
+- Sections: 6 (`t1` to `t6`)
+- Core columns:
+  - Identity: `Year_Month`, `Section`, `Area`
+  - Target: `Harvest` (kg)
+  - Management flags: `Weeding`, `fertilizing`, `Dolamite`, `pruning`
+  - Weather: temperature, pressure, humidity, dew point, wind, cloud, rainfall
 
----
+The table includes months where harvest is missing and later months where harvest is available; the notebook handles this during training/validation preparation.
 
-## Dataset
+## Modeling Approach
 
-The dataset is a single CSV located at:
+### Feature Groups
 
-```
-data/Uruwala_monthly_with_weather - Uruwala_monthly_with_weather.csv.csv
-```
+- Section and area: encoded section plus physical area.
+- Seasonality: calendar month.
+- Agronomy actions: boolean management indicators.
+- Weather: selected meteorological predictors.
+- Time-series context:
+  - `harvest_lag1`, `harvest_lag2`, `harvest_lag3`
+  - `harvest_roll3_mean`, `harvest_roll3_std`
+  - `rain_lag1`, `rain_roll3_mean`
+  - `months_since_pruning`, `months_since_fertilizing`
+  - `fert_last3`, `weed_last3`
 
-Each row represents **one plot for one month** and contains:
+### Models
 
-| Column Group | Examples |
-|---|---|
-| **Identity** | `Year_Month`, `Section`, `Area` |
-| **Harvest** | `Harvest` (kg) — target variable |
-| **Weather** | `avg_temp_C`, `total_rain_mm`, `avg_humidity_pct` |
-| **Management** | `Weeding`, `fertilizing`, `Dolamite`, `pruning` (boolean flags) |
+- Baseline (section-wise average)
+- Ridge Regression
+- Random Forest Regressor
+- XGBoost Regressor (GPU-capable when CUDA is available)
 
-Data spans from **April 2024 to January 2026**, but harvest values are only available from **May 2025** onward.
+### Validation and Tuning
 
----
+- Temporal split and month-aware testing.
+- Leave-One-Month-Out style validation logic in the notebook.
+- Optuna optimization for tuned versions of selected models.
 
-## Features
+## Repository Structure
 
-The model uses **21 engineered features** grouped into five categories:
-
-| Category | Features |
-|---|---|
-| **Plot identity** | `section_code`, `Area` |
-| **Seasonality** | `month` |
-| **Management practices** | `Weeding`, `fertilizing`, `Dolamite`, `pruning` |
-| **Weather** | `avg_temp_C`, `total_rain_mm`, `avg_humidity_pct` |
-| **Temporal lags & rolling** | `harvest_lag1/2/3`, `harvest_roll3_mean`, `harvest_roll3_std`, `rain_lag1`, `rain_roll3_mean` |
-| **Derived management history** | `months_since_pruning`, `months_since_fertilizing`, `fert_last3`, `weed_last3` |
-
----
-
-## Models
-
-| Model | Description |
-|---|---|
-| **Baseline** | Per-section mean harvest from the training period |
-| **Ridge Regression** | L2-regularized linear regression |
-| **Random Forest** | Ensemble of decision trees (200 estimators) |
-| **XGBoost** | Gradient-boosted trees with optional **CUDA GPU acceleration** |
-
-All models are also tuned with **Optuna** (100–150 trials) using Leave-One-Month-Out cross-validation.
-
----
-
-## Methodology
-
-```
-1. Load & Explore Data
-   └── Distribution analysis, missing value audit
-
-2. Preprocessing
-   └── Boolean encoding, date parsing, label encoding, column cleanup
-
-3. Correlation Analysis
-   └── Harvest vs weather & management heatmaps
-
-4. Feature Engineering
-   └── Lag features, rolling stats, months-since events, cumulative management
-
-5. Train / Test Split
-   └── Train: 2025-08 → 2025-12 | Test: 2026-01
-
-6. Model Training & Evaluation
-   └── Baseline, Ridge, Random Forest, XGBoost
-
-7. Feature Importance
-   └── RF & XGBoost importance rankings
-
-8. Leave-One-Month-Out Cross-Validation
-   └── Robust evaluation on 5-fold temporal CV
-
-9. Hyperparameter Tuning (Optuna)
-   └── LOMO-CV objective, 100–150 trials per model
-
-10. Final Summary & Diagnostics
-    └── Residual analysis, percentage errors, estate-level aggregation
-```
-
----
-
-## Project Structure
-
-```
+```text
 Uruwala_project/
-├── README.md
-├── requirements.txt
-├── setup.bat
-├── tea_harvest_prediction.ipynb      # Main analysis notebook
-└── data/
-    └── Uruwala_monthly_with_weather - Uruwala_monthly_with_weather.csv.csv
+|-- README.md
+|-- requirements.txt
+|-- setup.bat
+|-- tea_harvest_prediction.ipynb
+|-- data/
+|   `-- Uruwala_monthly_with_weather - Uruwala_monthly_with_weather.csv.csv
+|-- models/         # default model artifacts
+`-- saved_models/   # tuned/optimized model artifacts
 ```
-
----
 
 ## Getting Started
 
 ### Prerequisites
 
 - Python 3.9+
-- (Optional) NVIDIA GPU with CUDA for XGBoost GPU acceleration
+- Optional: NVIDIA GPU for faster XGBoost training
 
-### Quick Setup (Windows)
+### Option 1: Windows quick setup
 
-```bash
-# Clone the repository
-git clone https://github.com/<your-username>/Uruwala_project.git
-cd Uruwala_project
-
-# Run the setup script
+```bat
 setup.bat
 ```
 
-### Manual Setup
+This installs dependencies from `requirements.txt` and checks GPU availability.
+
+### Option 2: Manual setup
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### Dependencies
+### Run the analysis
 
-| Package | Purpose |
-|---|---|
-| `pandas` | Data manipulation |
-| `numpy` | Numerical operations |
-| `scikit-learn` | Ridge Regression, Random Forest, metrics |
-| `xgboost` | Gradient-boosted trees (CPU/GPU) |
-| `matplotlib` | Plotting |
-| `seaborn` | Statistical visualizations |
-| `optuna` | Bayesian hyperparameter optimization |
+Open `tea_harvest_prediction.ipynb` in VS Code or Jupyter and run all cells from top to bottom.
 
-### Run
+## Output You Can Expect
 
-Open `tea_harvest_prediction.ipynb` in **Jupyter Notebook** or **VS Code** and run all cells sequentially.
+- Model comparison tables (Baseline vs Ridge vs RF vs XGBoost)
+- Error metrics (MAE, RMSE, R2)
+- Section-level actual vs predicted comparisons
+- Aggregated estate-level prediction checks
+- Feature-importance views for tree-based models
+- Residual and percentage-error diagnostics
 
----
+## Key Project Notes
 
-## Results
-
-The notebook produces:
-
-- **Per-plot predictions** — actual vs predicted harvest for each of the 6 sections
-- **Whole-estate predictions** — aggregated actual vs predicted total for January 2026
-- **Model comparison** — MAE, RMSE and R² across Baseline, Ridge, Random Forest and XGBoost (default and Optuna-tuned)
-- **Feature importance** — ranked feature contributions for RF and XGBoost
-- **Residual diagnostics** — scatter plots, absolute errors and percentage errors per plot
-
----
-
-## Key Findings
-
-- **Lag features** (previous months' harvest) are the strongest predictors of current yield
-- **Pruning** has a strong negative short-term impact on harvest
-- **Section identity** captures inherent plot-level yield differences
-- **Optuna tuning** helps regularize models to prevent overfitting on the small training set (30 samples)
-- **LOMO-CV objective** ensures tuned models generalize across months rather than memorizing individual folds
-
----
+- The dataset is relatively small for supervised learning, so time-aware validation is important.
+- Feature engineering from lagged harvest history is a major signal source.
+- Management-event timing (especially pruning/fertilizing recency) helps explain short-term changes.
 
 ## License
 
-This project is for educational and research purposes. Feel free to use and adapt.
+This project is shared for educational and research use.
